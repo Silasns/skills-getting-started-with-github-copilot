@@ -28,7 +28,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Function to fetch activities from API
   async function fetchActivities() {
     try {
-      const response = await fetch("/activities");
+      const response = await fetch("/activities", { cache: "no-store" });
       const activities = await response.json();
 
       // Clear loading message and select options
@@ -40,6 +40,8 @@ document.addEventListener("DOMContentLoaded", () => {
       Object.entries(activities).forEach(([name, details]) => {
         const activityCard = document.createElement("div");
         activityCard.className = "activity-card";
+        // store activity name to assist delegated handlers
+        activityCard.dataset.activity = name;
 
         const spotsLeft =
           details.max_participants - details.participants.length;
@@ -58,13 +60,15 @@ document.addEventListener("DOMContentLoaded", () => {
           const visibleBadges = visible
             .map(
               (p) =>
-                `<span class="participant-badge" title="${escapeHtml(
+                `<span class="participant-badge" data-email="${escapeHtml(
+                  p
+                )}" title="${escapeHtml(
                   p
                 )}"><span class="participant-initials">${escapeHtml(
                   getInitials(p)
                 )}</span><span class="participant-name">${escapeHtml(
                   p
-                )}</span></span>`
+                )}</span><button type="button" class="participant-delete" aria-label="Remove participant">✖</button></span>`
             )
             .join("");
 
@@ -73,13 +77,15 @@ document.addEventListener("DOMContentLoaded", () => {
             const extraBadges = extra
               .map(
                 (p) =>
-                  `<span class="participant-badge" title="${escapeHtml(
+                  `<span class="participant-badge" data-email="${escapeHtml(
+                    p
+                  )}" title="${escapeHtml(
                     p
                   )}"><span class="participant-initials">${escapeHtml(
                     getInitials(p)
                   )}</span><span class="participant-name">${escapeHtml(
                     p
-                  )}</span></span>`
+                  )}</span><button type="button" class="participant-delete" aria-label="Remove participant">✖</button></span>`
               )
               .join("");
             extraHTML = `<div class="participants-extra hidden">${extraBadges}<button type="button" class="toggle-participants hide">Mostrar menos</button></div>`;
@@ -97,7 +103,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <h4>${escapeHtml(name)}</h4>
           <p>${escapeHtml(details.description)}</p>
           <p><strong>Schedule:</strong> ${escapeHtml(details.schedule)}</p>
-          <p><strong>Availability:</strong> ${spotsLeft} spots left</p>
+          <p class="availability"><strong>Availability:</strong> ${spotsLeft} spots left</p>
           <h5 class="participants-title">Participants (${
             details.participants.length
           })</h5>
@@ -133,6 +139,7 @@ document.addEventListener("DOMContentLoaded", () => {
         )}/signup?email=${encodeURIComponent(email)}`,
         {
           method: "POST",
+          cache: "no-store",
         }
       );
 
@@ -144,7 +151,7 @@ document.addEventListener("DOMContentLoaded", () => {
         signupForm.reset();
 
         // Re-fetch activities to reflect the new participant
-        fetchActivities();
+        await fetchActivities();
       } else {
         messageDiv.textContent = result.detail || "An error occurred";
         messageDiv.className = "error";
@@ -164,8 +171,56 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Delegated handler para toggle "mostrar mais / menos"
-  activitiesList.addEventListener("click", (event) => {
+  // Delegated handler para ações dentro de activities list (mostrar mais/menos e remoção)
+  activitiesList.addEventListener("click", async (event) => {
+    // Remover participante
+    const deleteBtn = event.target.closest(".participant-delete");
+    if (deleteBtn) {
+      const card = deleteBtn.closest(".activity-card");
+      if (!card) return;
+      const activity =
+        card.dataset.activity || card.querySelector("h4")?.textContent;
+      const badge = deleteBtn.closest(".participant-badge");
+      const email = badge?.dataset?.email;
+      if (!activity || !email) return;
+
+      try {
+        const response = await fetch(
+          `/activities/${encodeURIComponent(
+            activity
+          )}/participants?email=${encodeURIComponent(email)}`,
+          c
+        );
+        const result = await response.json();
+        if (response.ok) {
+          messageDiv.textContent = result.message;
+          messageDiv.className = "success";
+          messageDiv.classList.remove("hidden");
+          // Recarrega atividades para manter consistência com backend
+          await fetchActivities();
+        } else {
+          messageDiv.textContent =
+            result.detail || "Failed to remove participant";
+          messageDiv.className = "error";
+          messageDiv.classList.remove("hidden");
+        }
+      } catch (err) {
+        messageDiv.textContent =
+          "Failed to remove participant. Please try again.";
+        messageDiv.className = "error";
+        messageDiv.classList.remove("hidden");
+        console.error("Error removing participant:", err);
+      }
+
+      // Hide message after 5 seconds
+      setTimeout(() => {
+        messageDiv.classList.add("hidden");
+      }, 5000);
+
+      return;
+    }
+
+    // Toggle "mostrar mais / menos"
     const btn = event.target.closest(".toggle-participants");
     if (!btn) return;
     const card = btn.closest(".activity-card");

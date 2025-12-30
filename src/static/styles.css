@@ -199,6 +199,24 @@ footer {
   text-overflow: ellipsis;
 }
 
+/* Delete button inside participant badge */
+.participant-delete {
+  background: transparent;
+  border: none;
+  color: #c62828;
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 4px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.participant-delete:hover {
+  background: rgba(198, 40, 40, 0.08);
+}
+
 /* Toggle buttons */
 .toggle-participants {
   background: transparent;
